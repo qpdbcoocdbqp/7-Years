@@ -1,8 +1,17 @@
-import numpy as np
+"""Compare responses with the ground truth or the JSON Schema."""
+import json
+import re
+import statistics
+from collections import defaultdict
+from functools import partial
+from typing import Any
+
+import jsonschema
 import pyarrow as pa
 import pyarrow.compute as pc
-from functools import partial
-from typing import Dict, Any, Optional, List, Tuple
+
+from .data_loader import FLAT_TRANSFORMS
+from .schema_cases import CASES
 
 
 def judge_function(true_one: pa.Table, fits: pa.Table) -> pa.Table:
@@ -51,79 +60,94 @@ def judge(true_dict: dict, fit_dict: dict, flat_transform: Any=None) -> pa.Table
     del fits, true_list, fit_judge_function
     return judge_df
 
-class StructuredEvaluator:
-    def evaluate_response_accuracy_with_breakdown(
-        self, parsed_responses: List[Dict[str, Any]], ground_truths: List[Dict[str, Any]]
-    ) -> Tuple[np.ndarray, List[Dict[str, bool]]]:
-        overall_results = []
-        field_breakdowns = []
 
-        for pred_dict, true_dict in zip(parsed_responses, ground_truths):
-            is_correct = self._compare_json_objects(pred_dict, true_dict)
-            overall_results.append(1 if is_correct else 0)
-            field_breakdown = self._calculate_field_breakdown(pred_dict, true_dict)
-            field_breakdowns.append(field_breakdown)
+def schema_error(record, schema):
+    """None if the response is JSON that validates against the schema, else the reason."""
+    if "error" in record:
+        return record["error"]
+    try:
+        value = json.loads(record["content"] or "")
+    except ValueError as e:
+        return f"not JSON: {e}"
+    validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
+    e = next(validator.iter_errors(value), None)
+    return e and f"{'/'.join(map(str, e.path))}: {e.message}"
 
-        return np.array(overall_results), field_breakdowns
 
-    def _compare_json_objects(
-        self, pred_dict: Dict[str, Any], true_dict: Dict[str, Any]
-    ) -> bool:
-        return pred_dict == true_dict
+def score_case(record):
+    return schema_error(record, CASES[record["case"]][0])
 
-    def _calculate_field_breakdown(
-        self, pred_dict: Dict[str, Any], true_dict: Dict[str, Any]
-    ) -> Dict[str, bool]:
-        comparison_result = self._compare_fields_detailed(true_dict, pred_dict)
-        return comparison_result["field_correctness"]
 
-    def _compare_fields_detailed(
-        self, ground_truth: Dict[str, Any], extracted: Optional[Dict[str, Any]]
-    ) -> Dict[str, Any]:
-        if extracted is None:
-            return {
-                "overall_accuracy": 0.0,
-                "field_accuracies": {},
-                "extraction_failed": True,
-                "errors": ["extract failed"],
-                "exact_matches": 0,
-                "total_fields": len(ground_truth),
-                "field_correctness": {},
-            }
+def strict_parse(record, schema):
+    """The JSON value if parse() accepts the response, else None."""
+    if "error" in record or record["finish"] == "length":
+        return None
+    try:
+        value = json.loads(record["content"] or "")
+        if not isinstance(schema, dict):
+            schema.model_validate_json(record["content"])
+    except ValueError:   # includes pydantic.ValidationError
+        return None
+    return value
 
-        errors = []
-        field_accuracies = {}
-        field_correctness = {}
-        exact_matches = 0
-        total_fields = len(ground_truth)
 
-        for field, gt_value in ground_truth.items():
-            field_path = f"{field}"
-            extracted_value = extracted.get(field)
+def lenient_parse(record, schema):
+    """The value run_benchmark() scores: the parse() result with missing optional fields set to None or,
+    for a dict schema, JSON that may be surrounded by other text. None if there is no such value."""
+    if "error" in record or record["parse_error"]:
+        return None
+    content = record["content"] or ""
+    if content and not isinstance(schema, dict):
+        return schema.model_validate_json(content).model_dump()
+    try:
+        return json.loads(content)
+    except ValueError:
+        fenced = re.search(r"```json\s*(.*?)\s*```", content, re.DOTALL)
+    try:
+        return json.loads(fenced[1] if fenced else content[content.find("{"):content.rfind("}") + 1])
+    except ValueError as e:
+        print(f"Error processing response: {e}\nRaw content: {content}")
 
-            is_correct = gt_value == extracted_value
-            field_correctness[field_path] = is_correct
 
-            if is_correct:
-                exact_matches += 1
-            else:
-                errors.append(
-                    f"{field_path}: expected '{gt_value}', responsed '{extracted_value}'"
-                )
+def leaves(value, path=()):
+    """(path, value) for every non-null leaf. Lists of plain values ignore order."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from leaves(v, path + (k,))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from leaves(v, path + (i if isinstance(v, (dict, list)) else "*",))
+    elif value is not None:
+        yield path, value
 
-            field_accuracies[field_path] = is_correct
 
-        return {
-            "overall_accuracy": (
-                exact_matches / total_fields if total_fields > 0 else 0.0
-            ),
-            "field_accuracies": field_accuracies,
-            "extraction_failed": False,
-            "errors": errors,
-            "exact_matches": exact_matches,
-            "total_fields": total_fields,
-            "field_correctness": field_correctness,
-            "exact_match_rate": (
-                exact_matches / total_fields if total_fields > 0 else 0.0
-            ),
-        }
+def score_group(records, dataset, truths, schema, parse=strict_parse) -> dict:
+    """Metrics for one model, mode and dataset. parse(record, schema) returns None for a failed sample."""
+    tp = n_pred = n_true = 0
+    parsed = exact = repo = judge_errors = 0
+    fields = defaultdict(list)
+    for r in records:
+        truth, value = truths[r["variant"]], parse(r, schema)
+        want = set(leaves(truth))
+        n_true += len(want)
+        if value is None:
+            continue
+        parsed += 1
+        exact += value == truth
+        got = set(leaves(value))
+        tp, n_pred = tp + len(got & want), n_pred + len(got)
+        try:
+            rows = judge(truth, value, FLAT_TRANSFORMS[dataset]).to_pylist()
+        except Exception:   # judge() cannot flatten some valid outputs, such as empty lists
+            judge_errors += 1
+            continue
+        repo += all(x["is_correct"] for x in rows)
+        for x in rows:
+            fields[x["key"]] += [] if x["is_correct"] is None else [x["is_correct"]]
+    ok = [r for r in records if "error" not in r]
+    return {
+        "n": len(records), "parsed": parsed, "exact": exact, "repo": repo, "judge_errors": judge_errors,
+        "f1": 2 * tp / ((n_pred + n_true) or 1),
+        "reasoning": sum(r["reasoning"] > 0 for r in ok), "truncated": sum(r["finish"] == "length" for r in ok),
+        "errors": len(records) - len(ok), "seconds": statistics.median(r["sec"] for r in ok) if ok else None,
+        "fields": dict(fields)}

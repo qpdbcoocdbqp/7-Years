@@ -1,127 +1,100 @@
-import json
-import re
+"""Send the requests: the two stored suites of `python -m common`, and run_benchmark() for app/main.py."""
+import os
 import time
-import pyarrow as pa
-from typing import Dict, Any, List, Optional
+from concurrent.futures import ThreadPoolExecutor
+
+import openai
 from tqdm import tqdm
 
-from .evaluator import StructuredEvaluator, judge
-from .openai_client import OpenAIClient, create_openai_client
-from .data_loader import load_benchmark_data, FLAT_TRANSFORMS
+from .data_loader import DataLoader, load_benchmark_data
+from .evaluator import lenient_parse, score_group
+from .openai_client import Client
+from .schema import get_schema
+from .schema_cases import CASES, VARIANTS
+from .store import RESULTS, Store, path_for
+
+DATASETS = tuple(DataLoader.DATASET_MAPPING)
+SAMPLES = 30
 
 
-class BenchmarkRunner:
-    def __init__(self, 
-                 benchmark_name: str,
-                 schema: Dict[str, Any],
-                 openai_client: Optional[OpenAIClient] = None,
-                 use_local_api: bool = True):
-        self.benchmark_name = benchmark_name
-        self.schema = schema
-        self.evaluator = StructuredEvaluator()
-        
-        if openai_client is None:
-            self.openai_client = create_openai_client(local=use_local_api)
-        else:
-            self.openai_client = openai_client
-    
-    def run_evaluation(self,
-                      sample_size: Optional[int] = None,
-                      system_prompt: Optional[str] = None,
-                      model: Optional[str] = None,
-                      temperature: float = 0.0,
-                      max_workers: int = 5
-                      ) -> Dict[str, Any]:
-        print(f"Start {self.benchmark_name} benchmark")
-        
-        print("load dataset")
-        tasks, ground_truths, raw_data, system_prompt  = load_benchmark_data(
-            self.benchmark_name, 
-            sample_size=sample_size,
-            system_prompt=system_prompt
-        )
-        
-        print(f"load {len(tasks)} samples")
+def _load(dataset, samples, system_prompt=None):
+    """(messages of each sample, ground truths)"""
+    tasks, truths, _, system = load_benchmark_data(dataset, sample_size=samples, system_prompt=system_prompt)
+    return [[{"role": "system", "content": system}, {"role": "user", "content": task}] for task in tasks], truths
 
-        judgement = []
-        error_logs = []
-        for task, ground_truth in tqdm(zip(tasks, ground_truths), desc="send task"):
-            response, status = self.openai_client.get_structured_response(
-                task=task,
-                system_prompt=system_prompt,
-                response_format=self.schema,
-                model=model,
-                temperature=temperature
-            )
-            if status:
-                try:
-                    if response.choices[0].message.parsed:
-                        fit = response.choices[0].message.parsed.model_dump()
-                    else:
-                        content = response.choices[0].message.content
-                        if not content:
-                            raise ValueError("Empty response content from model")
-                        
-                        # Try direct JSON parse
-                        try:
-                            fit = json.loads(content)
-                        except json.JSONDecodeError:
-                            # Try to extract JSON from text (e.g. markdown blocks)
-                            json_match = re.search(r'```json\s*(.*?)\s*```', content, re.DOTALL)
-                            if json_match:
-                                fit = json.loads(json_match.group(1))
-                            else:
-                                # Try finding the first '{' and last '}'
-                                start = content.find('{')
-                                end = content.rfind('}')
-                                if start != -1 and end != -1:
-                                    fit = json.loads(content[start:end+1])
-                                else:
-                                    raise
-                    
-                    judgement.append(judge(
-                        true_dict=ground_truth,
-                        fit_dict=fit,
-                        flat_transform=FLAT_TRANSFORMS.get(self.benchmark_name))
-                        )
-                except (json.JSONDecodeError, ValueError, AttributeError) as e:
-                    print(f"Error processing response: {e}")
-                    if not response.choices[0].message.parsed:
-                        print(f"Raw content: {response.choices[0].message.content}")
-                    error_logs.append({"error": str(e), "response": str(response)})
-            else:
-                error_logs.append(response)
-            del response, status
 
-        if len(judgement) == 0:
-            overall_accuracy = 0.0
-            field_stats = []
-        else:
-            overall_accuracy = sum(list(map(lambda x: all(x.column("is_correct")), judgement))) / len(judgement)
-            judgement = pa.concat_tables(judgement)
-            field_stats = judgement.group_by(["key"]).aggregate([("is_correct", "mean")]).rename_columns(["field", "accuracy"]).to_pylist()
+def _run(model, suite, jobs, path):
+    """jobs: (mode, case, variant, send), where send(client) returns a record."""
+    store = Store(path, model, suite)
+    todo = [j for j in jobs if j[:3] not in store.done]
+    print(f"{model.name} {suite}: {len(jobs) - len(todo)}/{len(jobs)} already done", flush=True)
+    if not todo:
+        return
+    api = openai.OpenAI(base_url=model.base_url, api_key=os.getenv(model.api_key_env) or "none", timeout=900, max_retries=0)
+    client = Client(api, model.model)
+    client.warm_up()
+    group = None
+    for n, (mode, case, variant, send) in enumerate(todo, 1):
+        if (mode, case) != group and suite == "datasets":
+            group = (mode, case)
+            print(f"{time.strftime('%H:%M:%S')} {model.name} {mode} {case}", flush=True)
+        store.add(mode, case, variant, send(client))
+        if n % 10 == 0 or n == len(todo):
+            print(f"{time.strftime('%H:%M:%S')} {model.name} {suite}: {n}/{len(todo)}", flush=True)
 
-        final_results = {
-            "benchmark_name": self.benchmark_name,
-            "model": model or self.openai_client.model,
-            "sample_size": len(tasks),
-            "success_number": len(tasks) - len(error_logs),
-            "overall_accuracy": overall_accuracy,
-            "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "statistics": field_stats,
-        }
-        print(f"Overall accuracy: {overall_accuracy:.2%}")
-        return final_results
 
-def run_benchmark(benchmark_name: str,
-                 schema: Any,
-                 sample_size: Optional[int] = None,
-                 use_local_api: bool = False,
-                 **kwargs) -> Dict[str, Any]:
-    runner = BenchmarkRunner(
-        benchmark_name=benchmark_name,
-        schema=schema,
-        use_local_api=use_local_api
-    )
-    
-    return runner.run_evaluation(sample_size=sample_size, **kwargs)
+def run_schema(model, results=RESULTS):
+    params, jobs = model.params["schema"], []
+    for mode in model.suites["schema"]:
+        for case, (schema, prompt) in CASES.items():
+            rf = {"type": "json_schema", "json_schema": {"name": case, "strict": True, "schema": schema}}
+            for variant, extra in VARIANTS.items():
+                messages = [{"role": "user", "content": prompt + extra}]
+                jobs.append((mode, case, variant, lambda c, a=(messages, rf, params, model.modes[mode]): c.create(*a)))
+    _run(model, "schema", jobs, path_for(model, "schema", results))
+
+
+def run_datasets(model, samples=SAMPLES, datasets=DATASETS, results=RESULTS):
+    params, jobs = model.params["datasets"], []
+    data = {d: _load(d, samples)[0] for d in datasets}
+    for mode in model.suites["datasets"]:
+        for d, samples_messages in data.items():
+            for i, messages in enumerate(samples_messages):
+                jobs.append((mode, d, i, lambda c, a=(messages, get_schema(d), params, model.modes[mode]): c.parse(*a)))
+    _run(model, "datasets", jobs, path_for(model, "datasets", results, samples))
+
+
+def run_benchmark(benchmark_name, schema, sample_size=None, use_local_api=False, system_prompt=None,
+                  model=None, temperature=0.0, max_workers=5) -> dict:
+    """One dataset, configured by environment variables and not stored. A failed request counts as a failed sample."""
+    if use_local_api:
+        api = openai.OpenAI(base_url=os.getenv("LOCAL_OPENAI_BASE_URL", "http://localhost:8000/v1"),
+                            api_key=os.getenv("LOCAL_OPENAI_API_KEY") or "local-key")   # never empty: the SDK would send OPENAI_API_KEY
+        model = model or os.getenv("LOCAL_OPENAI_MODEL")
+    else:
+        api = openai.OpenAI()   # reads OPENAI_API_KEY and OPENAI_BASE_URL
+    model = model or "gpt-4"
+    client = Client(api, model, attempts=1)   # the SDK retries
+    print(f"Start {benchmark_name} benchmark")
+    print("load dataset")
+    samples, truths = _load(benchmark_name, sample_size, system_prompt)
+    print(f"load {len(samples)} samples")
+
+    def send(messages):
+        try:
+            return client.parse(messages, schema, {"temperature": temperature, "max_tokens": None})
+        except Exception as e:
+            return {"error": str(e)}
+
+    with ThreadPoolExecutor(max_workers) as pool:   # map() keeps the order of the samples
+        replies = list(tqdm(pool.map(send, samples), total=len(samples), desc="send task"))
+    records = [{"variant": i, **r} for i, r in enumerate(replies)]
+
+    g = score_group(records, benchmark_name, truths, schema, lenient_parse)
+    judged = g["parsed"] - g["judge_errors"]
+    accuracy = g["repo"] / judged if judged else 0.0   # over judged samples; "Repo accuracy" in the report is over all samples
+    print(f"Overall accuracy: {accuracy:.2%}")
+    return {
+        "benchmark_name": benchmark_name, "model": model, "sample_size": len(samples), "success_number": judged,
+        "overall_accuracy": accuracy, "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "statistics": [{"field": k, "accuracy": sum(v) / len(v) if v else None} for k, v in g["fields"].items()]}
