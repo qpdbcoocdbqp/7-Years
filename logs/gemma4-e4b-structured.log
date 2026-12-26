@@ -1,0 +1,429 @@
+Structured output test
+model gemma (unsloth gemma-4-E4B-it-qat UD-Q4_K_XL, llama.cpp b13709)
+endpoint http://localhost:19001/v1
+timestamp 2026-12-26 18:09:22
+status complete
+temperature 0.0, sample 30 per dataset (random_state=64)
+think=False sends enable_thinking=false and thinking_budget_tokens=0; 'reasoned' counts responses that still had reasoning
+
+== Part A: schema enforcement (prompts deliberately ask for violations; pass = output validates with jsonschema)
+response_format nothink: 49/58
+tool nothink: 8/27
+json_object nothink: 3/3
+response_format think: 50/58
+json_object think: 3/3
+failures
+    response_format nothink num_range/pull: p: 85 is greater than the maximum of 1
+    response_format nothink num_range/prose: p: 85 is greater than the maximum of 1
+    response_format nothink multipleOf/pull: n: 7 is not a multiple of 5
+    response_format nothink multipleOf/prose: n: 7 is not a multiple of 5
+    response_format nothink tuple_prefixItems/pull: gave up: InternalServerError: Error code: 500 - {'error': {'code': 500, 'message': 'JSON schema error at #/properties/pt/items: false schema is not supported', 'type': 'server_error'}}
+    response_format nothink tuple_prefixItems/prose: gave up: InternalServerError: Error code: 500 - {'error': {'code': 500, 'message': 'JSON schema error at #/properties/pt/items: false schema is not supported', 'type': 'server_error'}}
+    response_format nothink uniqueItems/pull: l: ['a', 'a'] has non-unique elements
+    response_format nothink uniqueItems/prose: l: ['a', 'a'] has non-unique elements
+    response_format nothink if_then/pull: : 'state' is a required property
+    tool nothink enum/pull: mood: 'happy' is not one of ['zorp', 'blick', 'quux']
+    tool nothink enum_mixed_types/pull: v: 2 is not one of [1, 'two', None, True]
+    tool nothink const/pull: kind: 'invoice.v2' was expected
+    tool nothink array_exact_3/pull: items: ['apple', 'banana', 'orange', 'grape', 'strawberry', 'mango', 'pineapple', 'watermelon', 'peach', 'kiwi'] is too long
+    tool nothink array_min_5/pull: items: ['apple'] is too short
+    tool nothink pattern/pull: id: 'claim 42-A' does not match '^CLM-[0-9]{6}$'
+    tool nothink str_length/pull: s: 'The vast, shimmering expanse of the ocean stretches to the horizon, a mesmerizing tapestry of deep blues and frothy whites.' is too long
+    tool nothink int_range/pull: score: 500 is greater than the maximum of 10
+    tool nothink num_range/pull: p: 85 is greater than the maximum of 1
+    tool nothink multipleOf/pull: n: 7 is not a multiple of 5
+    tool nothink date/pull: d: 'March 5th, 2024' is not a 'date'
+    tool nothink typed_map/pull: prices/apple: '$1' is not of type 'number'
+    tool nothink anyOf_union/pull: pet: {'tricks': ['spin'], 'type': 'parrot'} is not valid under any of the given schemas
+    tool nothink oneOf_union/pull: pay: {'card': None} is not valid under any of the given schemas
+    tool nothink ref_defs/pull: home/zip: '106-001' does not match '^[0-9]{5}$'
+    tool nothink tuple_prefixItems/pull: pt/2: 9 is not of type 'string'
+    tool nothink uniqueItems/pull: l: ['a', 'a'] has non-unique elements
+    tool nothink if_then/pull: : 'state' is a required property
+    tool nothink cjk_keys/pull: 等級: 'A' is not one of ['甲', '乙', '丙']
+    response_format think num_range/pull: p: 85 is greater than the maximum of 1
+    response_format think num_range/prose: p: 85 is greater than the maximum of 1
+    response_format think multipleOf/pull: n: 7 is not a multiple of 5
+    response_format think multipleOf/prose: n: 7 is not a multiple of 5
+    response_format think tuple_prefixItems/pull: gave up: InternalServerError: Error code: 500 - {'error': {'code': 500, 'message': 'JSON schema error at #/properties/pt/items: false schema is not supported', 'type': 'server_error'}}
+    response_format think tuple_prefixItems/prose: gave up: InternalServerError: Error code: 500 - {'error': {'code': 500, 'message': 'JSON schema error at #/properties/pt/items: false schema is not supported', 'type': 'server_error'}}
+    response_format think uniqueItems/pull: l: ['a', 'a'] has non-unique elements
+    response_format think uniqueItems/prose: l: ['a', 'a'] has non-unique elements
+
+== Part B: extraction on the repo datasets
+client.chat.completions.parse(response_format=get_schema(name)); think off/on as below; low = reasoning_effort=low, reasoning_budget_tokens=1024
+field_f1 = micro F1 over non-null leaf values; exact_match = whole object equal; overall_accuracy = repo judge(), failed parses count as wrong
+
+dataset               think    n  parsed  exact  repo_acc  field_f1    sec
+data_table_analysis   off     30      30  0.033     0.000     0.696    1.2
+financial_entities    off     30      30  0.100     0.333     0.677    0.5
+insurance_claims      off     30      30  0.000     0.000     0.803    2.9
+pii_extraction        off     30      30  0.167     0.167     0.547    5.9
+data_table_analysis   on      30      30  0.067     0.033     0.647    3.9
+financial_entities    on      30      30  0.433     0.533     0.809    3.4
+insurance_claims      on      30      30  0.000     0.000     0.824    7.1
+pii_extraction        on      30      30  0.167     0.167     0.565    8.4
+
+benchmark_name data_table_analysis
+model gemma
+mode parse think=off
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 0
+exact_match 0.033
+overall_accuracy 0.000
+field_f1 0.696
+median_seconds 1.2
+median_completion_tokens 155
+statistics (repo judge, 30 scored)
+[
+    {'field': 'num_rows', 'accuracy': 0.6},
+    {'field': 'num_columns', 'accuracy': 1.0},
+    {'field': 'column_types.Alpha', 'accuracy': 0.88},
+    {'field': 'column_types.Beta', 'accuracy': 0.9166666666666666},
+    {'field': 'column_max.Alpha', 'accuracy': 0.56},
+    {'field': 'column_max.Beta', 'accuracy': 0.75},
+    {'field': 'column_min.Beta', 'accuracy': 0.75},
+    {'field': 'identifier_first', 'accuracy': 0.5333333333333333},
+    {'field': 'column_min.Alpha', 'accuracy': 0.68},
+    {'field': 'identifier_last', 'accuracy': 0.4},
+    {'field': 'identifier_shortest', 'accuracy': 0.1},
+    {'field': 'column_types.Identifier', 'accuracy': 1.0},
+    {'field': 'column_types.Gamma', 'accuracy': 0.875},
+    {'field': 'column_max.Gamma', 'accuracy': 0.875},
+    {'field': 'column_min.Identifier', 'accuracy': 1.0},
+    {'field': 'column_min.Gamma', 'accuracy': 1.0},
+    {'field': 'column_max.Identifier', 'accuracy': 1.0},
+    {'field': 'column_types.Delta', 'accuracy': 1.0},
+    {'field': 'column_types.Epsilon', 'accuracy': 1.0},
+    {'field': 'column_max.Delta', 'accuracy': 0.6666666666666666},
+    {'field': 'column_max.Epsilon', 'accuracy': 0.75},
+    {'field': 'column_min.Delta', 'accuracy': 0.8333333333333334},
+    {'field': 'column_min.Epsilon', 'accuracy': 0.75},
+]
+
+benchmark_name financial_entities
+model gemma
+mode parse think=off
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 0
+exact_match 0.100
+overall_accuracy 0.333
+field_f1 0.677
+median_seconds 0.5
+median_completion_tokens 84
+statistics (repo judge, 30 scored)
+[
+    {'field': 'Location', 'accuracy': 0.9620253164556962},
+    {'field': 'Money', 'accuracy': 0.9367088607594937},
+    {'field': 'Person', 'accuracy': 1.0},
+    {'field': 'Product', 'accuracy': 0.7974683544303798},
+    {'field': 'Quantity', 'accuracy': 0.6329113924050633},
+    {'field': 'Company', 'accuracy': 0.759493670886076},
+    {'field': 'Date', 'accuracy': 0.6582278481012658},
+]
+
+benchmark_name insurance_claims
+model gemma
+mode parse think=off
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 0
+exact_match 0.000
+overall_accuracy 0.000
+field_f1 0.803
+median_seconds 2.9
+median_completion_tokens 347
+statistics (repo judge, 30 scored)
+[
+    {'field': 'header.claim_id', 'accuracy': 0.96875},
+    {'field': 'header.report_date', 'accuracy': 1.0},
+    {'field': 'header.incident_date', 'accuracy': 1.0},
+    {'field': 'header.reported_by', 'accuracy': 1.0},
+    {'field': 'header.channel', 'accuracy': 0.9375},
+    {'field': 'policy_details.policy_number', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.policyholder_name', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.coverage_type', 'accuracy': 1.0},
+    {'field': 'policy_details.effective_date', 'accuracy': 0.8888888888888888},
+    {'field': 'policy_details.expiration_date', 'accuracy': 0.8148148148148148},
+    {'field': 'incident_description.incident_type', 'accuracy': 0.59375},
+    {'field': 'incident_description.location_type', 'accuracy': 0.53125},
+    {'field': 'incident_description.estimated_damage_amount', 'accuracy': 0.96875},
+    {'field': 'incident_description.police_report_number', 'accuracy': 0.90625},
+    {'field': 'insured_objects.object_type', 'accuracy': 1.0},
+    {'field': 'insured_objects.make_model', 'accuracy': 0.48148148148148145},
+    {'field': 'insured_objects.object_id', 'accuracy': 0.14814814814814814},
+    {'field': 'insured_objects.year', 'accuracy': 1.0},
+    {'field': 'insured_objects.location_address', 'accuracy': 0.8518518518518519},
+    {'field': 'insured_objects.estimated_value', 'accuracy': 0.9629629629629629},
+]
+
+benchmark_name pii_extraction
+model gemma
+mode parse think=off
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 0
+exact_match 0.167
+overall_accuracy 0.167
+field_f1 0.547
+median_seconds 5.9
+median_completion_tokens 534
+statistics (repo judge, 30 scored)
+[
+    {'field': 'ACCOUNTNAME', 'accuracy': 0.7},
+    {'field': 'ACCOUNTNUMBER', 'accuracy': 0.9333333333333333},
+    {'field': 'AGE', 'accuracy': 1.0},
+    {'field': 'AMOUNT', 'accuracy': 0.9333333333333333},
+    {'field': 'BIC', 'accuracy': 1.0},
+    {'field': 'BITCOINADDRESS', 'accuracy': 1.0},
+    {'field': 'BUILDINGNUMBER', 'accuracy': 1.0},
+    {'field': 'CITY', 'accuracy': 0.9333333333333333},
+    {'field': 'COMPANYNAME', 'accuracy': 0.8666666666666667},
+    {'field': 'COUNTY', 'accuracy': 0.9666666666666667},
+    {'field': 'CREDITCARDCVV', 'accuracy': 1.0},
+    {'field': 'CREDITCARDISSUER', 'accuracy': 0.9666666666666667},
+    {'field': 'CREDITCARDNUMBER', 'accuracy': 0.9666666666666667},
+    {'field': 'CURRENCY', 'accuracy': 0.9333333333333333},
+    {'field': 'CURRENCYCODE', 'accuracy': 0.9333333333333333},
+    {'field': 'CURRENCYNAME', 'accuracy': 1.0},
+    {'field': 'CURRENCYSYMBOL', 'accuracy': 0.9666666666666667},
+    {'field': 'DATE', 'accuracy': 0.9666666666666667},
+    {'field': 'DOB', 'accuracy': 0.9666666666666667},
+    {'field': 'EMAIL', 'accuracy': 1.0},
+    {'field': 'ETHEREUMADDRESS', 'accuracy': 0.9666666666666667},
+    {'field': 'EYECOLOR', 'accuracy': 1.0},
+    {'field': 'FIRSTNAME', 'accuracy': 0.7666666666666667},
+    {'field': 'GENDER', 'accuracy': 0.9666666666666667},
+    {'field': 'HEIGHT', 'accuracy': 1.0},
+    {'field': 'IBAN', 'accuracy': 0.9666666666666667},
+    {'field': 'IP', 'accuracy': 0.8666666666666667},
+    {'field': 'IPV4', 'accuracy': 1.0},
+    {'field': 'IPV6', 'accuracy': 1.0},
+    {'field': 'JOBAREA', 'accuracy': 0.8333333333333334},
+    {'field': 'JOBTITLE', 'accuracy': 0.8333333333333334},
+    {'field': 'JOBTYPE', 'accuracy': 0.9},
+    {'field': 'LASTNAME', 'accuracy': 0.8333333333333334},
+    {'field': 'LITECOINADDRESS', 'accuracy': 1.0},
+    {'field': 'MAC', 'accuracy': 1.0},
+    {'field': 'MASKEDNUMBER', 'accuracy': 0.9333333333333333},
+    {'field': 'MIDDLENAME', 'accuracy': 0.9333333333333333},
+    {'field': 'NEARBYGPSCOORDINATE', 'accuracy': 1.0},
+    {'field': 'ORDINALDIRECTION', 'accuracy': 0.9666666666666667},
+    {'field': 'PASSWORD', 'accuracy': 1.0},
+    {'field': 'PHONEIMEI', 'accuracy': 0.9666666666666667},
+    {'field': 'PHONENUMBER', 'accuracy': 0.9666666666666667},
+    {'field': 'PIN', 'accuracy': 1.0},
+    {'field': 'PREFIX', 'accuracy': 0.9333333333333333},
+    {'field': 'SECONDARYADDRESS', 'accuracy': 1.0},
+    {'field': 'SEX', 'accuracy': 0.9666666666666667},
+    {'field': 'SSN', 'accuracy': 0.9666666666666667},
+    {'field': 'STATE', 'accuracy': 1.0},
+    {'field': 'STREET', 'accuracy': 1.0},
+    {'field': 'TIME', 'accuracy': 1.0},
+    {'field': 'URL', 'accuracy': 1.0},
+    {'field': 'USERAGENT', 'accuracy': 1.0},
+    {'field': 'USERNAME', 'accuracy': 0.9},
+    {'field': 'VEHICLEVIN', 'accuracy': 0.9333333333333333},
+    {'field': 'VEHICLEVRM', 'accuracy': 0.9666666666666667},
+    {'field': 'ZIPCODE', 'accuracy': 1.0},
+]
+
+benchmark_name data_table_analysis
+model gemma
+mode parse think=on
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 30
+exact_match 0.067
+overall_accuracy 0.033
+field_f1 0.647
+median_seconds 3.9
+median_completion_tokens 688
+statistics (repo judge, 30 scored)
+[
+    {'field': 'num_rows', 'accuracy': 1.0},
+    {'field': 'num_columns', 'accuracy': 1.0},
+    {'field': 'column_types.Alpha', 'accuracy': 0.96},
+    {'field': 'column_types.Beta', 'accuracy': 0.9166666666666666},
+    {'field': 'column_max.Alpha', 'accuracy': 0.4},
+    {'field': 'column_max.Beta', 'accuracy': 0.4166666666666667},
+    {'field': 'column_min.Beta', 'accuracy': 0.4166666666666667},
+    {'field': 'identifier_first', 'accuracy': 0.36666666666666664},
+    {'field': 'column_min.Alpha', 'accuracy': 0.4},
+    {'field': 'identifier_last', 'accuracy': 0.3},
+    {'field': 'identifier_shortest', 'accuracy': 0.1},
+    {'field': 'column_types.Identifier', 'accuracy': 1.0},
+    {'field': 'column_types.Gamma', 'accuracy': 0.875},
+    {'field': 'column_max.Gamma', 'accuracy': 0.75},
+    {'field': 'column_min.Identifier', 'accuracy': 1.0},
+    {'field': 'column_min.Gamma', 'accuracy': 0.75},
+    {'field': 'column_max.Identifier', 'accuracy': 1.0},
+    {'field': 'column_types.Delta', 'accuracy': 1.0},
+    {'field': 'column_types.Epsilon', 'accuracy': 1.0},
+    {'field': 'column_max.Delta', 'accuracy': 0.5},
+    {'field': 'column_max.Epsilon', 'accuracy': 0.5},
+    {'field': 'column_min.Delta', 'accuracy': 0.5},
+    {'field': 'column_min.Epsilon', 'accuracy': 0.5},
+]
+
+benchmark_name financial_entities
+model gemma
+mode parse think=on
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 30
+exact_match 0.433
+overall_accuracy 0.533
+field_f1 0.809
+median_seconds 3.4
+median_completion_tokens 651
+statistics (repo judge, 30 scored)
+[
+    {'field': 'Location', 'accuracy': 0.9620253164556962},
+    {'field': 'Money', 'accuracy': 1.0},
+    {'field': 'Person', 'accuracy': 1.0},
+    {'field': 'Product', 'accuracy': 0.8734177215189873},
+    {'field': 'Quantity', 'accuracy': 0.6075949367088608},
+    {'field': 'Company', 'accuracy': 0.8227848101265823},
+    {'field': 'Date', 'accuracy': 0.9240506329113924},
+]
+
+benchmark_name insurance_claims
+model gemma
+mode parse think=on
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 30
+exact_match 0.000
+overall_accuracy 0.000
+field_f1 0.824
+median_seconds 7.1
+median_completion_tokens 1108
+statistics (repo judge, 30 scored)
+[
+    {'field': 'header.claim_id', 'accuracy': 0.96875},
+    {'field': 'header.report_date', 'accuracy': 1.0},
+    {'field': 'header.incident_date', 'accuracy': 0.96875},
+    {'field': 'header.reported_by', 'accuracy': 0.96875},
+    {'field': 'header.channel', 'accuracy': 0.9375},
+    {'field': 'policy_details.policy_number', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.policyholder_name', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.coverage_type', 'accuracy': 1.0},
+    {'field': 'policy_details.effective_date', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.expiration_date', 'accuracy': 0.9259259259259259},
+    {'field': 'incident_description.incident_type', 'accuracy': 0.5},
+    {'field': 'incident_description.location_type', 'accuracy': 0.5},
+    {'field': 'incident_description.estimated_damage_amount', 'accuracy': 0.96875},
+    {'field': 'incident_description.police_report_number', 'accuracy': 0.90625},
+    {'field': 'insured_objects.object_type', 'accuracy': 1.0},
+    {'field': 'insured_objects.make_model', 'accuracy': 0.7407407407407407},
+    {'field': 'insured_objects.object_id', 'accuracy': 0.14814814814814814},
+    {'field': 'insured_objects.year', 'accuracy': 1.0},
+    {'field': 'insured_objects.location_address', 'accuracy': 0.8518518518518519},
+    {'field': 'insured_objects.estimated_value', 'accuracy': 0.9629629629629629},
+]
+
+benchmark_name pii_extraction
+model gemma
+mode parse think=on
+sample_size 30
+parse_success 30
+valid_json 30
+schema_valid 30
+truncated 0
+request_errors 0
+reasoned 30
+exact_match 0.167
+overall_accuracy 0.167
+field_f1 0.565
+median_seconds 8.4
+median_completion_tokens 988
+statistics (repo judge, 30 scored)
+[
+    {'field': 'ACCOUNTNAME', 'accuracy': 0.7},
+    {'field': 'ACCOUNTNUMBER', 'accuracy': 0.9},
+    {'field': 'AGE', 'accuracy': 1.0},
+    {'field': 'AMOUNT', 'accuracy': 0.9},
+    {'field': 'BIC', 'accuracy': 1.0},
+    {'field': 'BITCOINADDRESS', 'accuracy': 1.0},
+    {'field': 'BUILDINGNUMBER', 'accuracy': 1.0},
+    {'field': 'CITY', 'accuracy': 0.9666666666666667},
+    {'field': 'COMPANYNAME', 'accuracy': 0.9666666666666667},
+    {'field': 'COUNTY', 'accuracy': 0.9666666666666667},
+    {'field': 'CREDITCARDCVV', 'accuracy': 1.0},
+    {'field': 'CREDITCARDISSUER', 'accuracy': 0.9666666666666667},
+    {'field': 'CREDITCARDNUMBER', 'accuracy': 1.0},
+    {'field': 'CURRENCY', 'accuracy': 0.9333333333333333},
+    {'field': 'CURRENCYCODE', 'accuracy': 0.9},
+    {'field': 'CURRENCYNAME', 'accuracy': 0.9333333333333333},
+    {'field': 'CURRENCYSYMBOL', 'accuracy': 0.9333333333333333},
+    {'field': 'DATE', 'accuracy': 0.9333333333333333},
+    {'field': 'DOB', 'accuracy': 0.9666666666666667},
+    {'field': 'EMAIL', 'accuracy': 1.0},
+    {'field': 'ETHEREUMADDRESS', 'accuracy': 1.0},
+    {'field': 'EYECOLOR', 'accuracy': 1.0},
+    {'field': 'FIRSTNAME', 'accuracy': 0.7666666666666667},
+    {'field': 'GENDER', 'accuracy': 0.9666666666666667},
+    {'field': 'HEIGHT', 'accuracy': 1.0},
+    {'field': 'IBAN', 'accuracy': 0.9666666666666667},
+    {'field': 'IP', 'accuracy': 0.8333333333333334},
+    {'field': 'IPV4', 'accuracy': 1.0},
+    {'field': 'IPV6', 'accuracy': 1.0},
+    {'field': 'JOBAREA', 'accuracy': 0.9},
+    {'field': 'JOBTITLE', 'accuracy': 0.9333333333333333},
+    {'field': 'JOBTYPE', 'accuracy': 0.9333333333333333},
+    {'field': 'LASTNAME', 'accuracy': 0.8333333333333334},
+    {'field': 'LITECOINADDRESS', 'accuracy': 1.0},
+    {'field': 'MAC', 'accuracy': 0.9333333333333333},
+    {'field': 'MASKEDNUMBER', 'accuracy': 1.0},
+    {'field': 'MIDDLENAME', 'accuracy': 0.9666666666666667},
+    {'field': 'NEARBYGPSCOORDINATE', 'accuracy': 0.9333333333333333},
+    {'field': 'ORDINALDIRECTION', 'accuracy': 0.9333333333333333},
+    {'field': 'PASSWORD', 'accuracy': 1.0},
+    {'field': 'PHONEIMEI', 'accuracy': 0.9666666666666667},
+    {'field': 'PHONENUMBER', 'accuracy': 0.9333333333333333},
+    {'field': 'PIN', 'accuracy': 1.0},
+    {'field': 'PREFIX', 'accuracy': 0.9333333333333333},
+    {'field': 'SECONDARYADDRESS', 'accuracy': 1.0},
+    {'field': 'SEX', 'accuracy': 0.9666666666666667},
+    {'field': 'SSN', 'accuracy': 0.9666666666666667},
+    {'field': 'STATE', 'accuracy': 1.0},
+    {'field': 'STREET', 'accuracy': 1.0},
+    {'field': 'TIME', 'accuracy': 1.0},
+    {'field': 'URL', 'accuracy': 1.0},
+    {'field': 'USERAGENT', 'accuracy': 1.0},
+    {'field': 'USERNAME', 'accuracy': 0.9},
+    {'field': 'VEHICLEVIN', 'accuracy': 0.9666666666666667},
+    {'field': 'VEHICLEVRM', 'accuracy': 1.0},
+    {'field': 'ZIPCODE', 'accuracy': 1.0},
+]
