@@ -1,0 +1,162 @@
+Start data_table_analysis benchmark                                                                                  
+load dataset                                                                                                         
+load 30 samples                                                                                                      
+send task: 100%|████████████████████████████████████████████████████████████████████| 30/30 [06:19<00:00, 12.66s/it] 
+Overall accuracy: 33.33%                                                                                             
+benchmark_name data_table_analysis                                                                                   
+model inkling                                                                                                        
+sample_size 30                                                                                                       
+success_number 30                                                                                                    
+overall_accuracy 0.3333333333333333                                                                                  
+timestamp 2027-01-01 21:48:02                                                                                        
+statistics                                                                                                           
+[                                                                                                                    
+    {'field': 'num_rows', 'accuracy': 1.0},                                                                          
+    {'field': 'num_columns', 'accuracy': 1.0},                                                                       
+    {'field': 'column_types.Alpha', 'accuracy': 0.96},                                                               
+    {'field': 'column_types.Beta', 'accuracy': 0.9166666666666666},
+    {'field': 'column_max.Alpha', 'accuracy': 0.8},
+    {'field': 'column_max.Beta', 'accuracy': 0.8333333333333334},
+    {'field': 'column_min.Alpha', 'accuracy': 0.8},
+    {'field': 'column_min.Beta', 'accuracy': 0.8333333333333334},
+    {'field': 'identifier_first', 'accuracy': 0.8},
+    {'field': 'identifier_last', 'accuracy': 0.8},
+    {'field': 'identifier_shortest', 'accuracy': 0.5666666666666667},
+    {'field': 'column_types.Identifier', 'accuracy': 1.0},
+    {'field': 'column_max.Identifier', 'accuracy': 1.0},
+    {'field': 'column_min.Identifier', 'accuracy': 1.0},
+    {'field': 'column_types.Gamma', 'accuracy': 0.875},
+    {'field': 'column_max.Gamma', 'accuracy': 1.0},
+    {'field': 'column_min.Gamma', 'accuracy': 1.0},
+    {'field': 'column_types.Delta', 'accuracy': 1.0},
+    {'field': 'column_types.Epsilon', 'accuracy': 1.0},
+    {'field': 'column_max.Delta', 'accuracy': 1.0},
+    {'field': 'column_max.Epsilon', 'accuracy': 1.0},
+    {'field': 'column_min.Delta', 'accuracy': 1.0},
+    {'field': 'column_min.Epsilon', 'accuracy': 1.0}
+]
+Start financial_entities benchmark
+load dataset
+load 30 samples
+send task: 100%|████████████████████████████████████████████████████████████████████| 30/30 [03:50<00:00,  7.70s/it]
+Overall accuracy: 43.33%
+benchmark_name financial_entities
+model inkling
+sample_size 30
+success_number 30
+overall_accuracy 0.43333333333333335
+timestamp 2027-01-01 21:51:54
+statistics
+[
+    {'field': 'Location', 'accuracy': 0.9620253164556962},
+    {'field': 'Money', 'accuracy': 1.0},
+    {'field': 'Person', 'accuracy': 1.0},
+    {'field': 'Product', 'accuracy': 0.8860759493670886},
+    {'field': 'Quantity', 'accuracy': 0.5569620253164557},
+    {'field': 'Company', 'accuracy': 0.8227848101265823},
+    {'field': 'Date', 'accuracy': 0.8734177215189873}
+]
+Start insurance_claims benchmark
+load dataset
+load 30 samples
+send task: 100%|████████████████████████████████████████████████████████████████████| 30/30 [07:40<00:00, 15.34s/it]
+Overall accuracy: 0.00%
+benchmark_name insurance_claims
+model inkling
+sample_size 30
+success_number 30
+overall_accuracy 0.0
+timestamp 2027-01-01 21:59:35
+statistics
+[
+    {'field': 'header.claim_id', 'accuracy': 0.96875},
+    {'field': 'header.report_date', 'accuracy': 1.0},
+    {'field': 'header.incident_date', 'accuracy': 0.96875},
+    {'field': 'header.reported_by', 'accuracy': 0.96875},
+    {'field': 'header.channel', 'accuracy': 0.96875},
+    {'field': 'policy_details.policy_number', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.policyholder_name', 'accuracy': 0.9629629629629629},
+    {'field': 'policy_details.coverage_type', 'accuracy': 1.0},
+    {'field': 'policy_details.effective_date', 'accuracy': 0.9259259259259259},
+    {'field': 'policy_details.expiration_date', 'accuracy': 0.9259259259259259},
+    {'field': 'incident_description.incident_type', 'accuracy': 0.59375},
+    {'field': 'incident_description.location_type', 'accuracy': 0.59375},
+    {'field': 'incident_description.estimated_damage_amount', 'accuracy': 0.96875},
+    {'field': 'incident_description.police_report_number', 'accuracy': 0.96875},
+    {'field': 'insured_objects.object_id', 'accuracy': 0.25925925925925924},
+    {'field': 'insured_objects.object_type', 'accuracy': 0.8148148148148148},
+    {'field': 'insured_objects.make_model', 'accuracy': 0.2962962962962963},
+    {'field': 'insured_objects.year', 'accuracy': 0.9629629629629629},
+    {'field': 'insured_objects.location_address', 'accuracy': 0.7037037037037037},
+    {'field': 'insured_objects.estimated_value', 'accuracy': 0.9629629629629629}
+]
+Start pii_extraction benchmark
+load dataset
+load 30 samples
+send task: 100%|████████████████████████████████████████████████████████████████████| 30/30 [07:18<00:00, 14.63s/it]
+Overall accuracy: 20.00%
+benchmark_name pii_extraction
+model inkling
+sample_size 30
+success_number 30
+overall_accuracy 0.2
+timestamp 2027-01-01 22:06:55
+statistics
+[
+    {'field': 'ACCOUNTNAME', 'accuracy': 0.8},
+    {'field': 'ACCOUNTNUMBER', 'accuracy': 0.8666666666666667},
+    {'field': 'AGE', 'accuracy': 1.0},
+    {'field': 'AMOUNT', 'accuracy': 0.9333333333333333},
+    {'field': 'BIC', 'accuracy': 1.0},
+    {'field': 'BITCOINADDRESS', 'accuracy': 0.9666666666666667},
+    {'field': 'BUILDINGNUMBER', 'accuracy': 1.0},
+    {'field': 'CITY', 'accuracy': 1.0},
+    {'field': 'COMPANYNAME', 'accuracy': 0.9333333333333333},
+    {'field': 'COUNTY', 'accuracy': 1.0},
+    {'field': 'CREDITCARDCVV', 'accuracy': 1.0},
+    {'field': 'CREDITCARDISSUER', 'accuracy': 0.9666666666666667},
+    {'field': 'CREDITCARDNUMBER', 'accuracy': 1.0},
+    {'field': 'CURRENCY', 'accuracy': 0.9333333333333333},
+    {'field': 'CURRENCYCODE', 'accuracy': 0.9333333333333333},
+    {'field': 'CURRENCYNAME', 'accuracy': 0.9},
+    {'field': 'CURRENCYSYMBOL', 'accuracy': 0.9666666666666667},
+    {'field': 'DATE', 'accuracy': 0.9666666666666667},
+    {'field': 'DOB', 'accuracy': 1.0},
+    {'field': 'EMAIL', 'accuracy': 1.0},
+    {'field': 'ETHEREUMADDRESS', 'accuracy': 1.0},
+    {'field': 'EYECOLOR', 'accuracy': 1.0},
+    {'field': 'FIRSTNAME', 'accuracy': 0.8333333333333334},
+    {'field': 'GENDER', 'accuracy': 0.9},
+    {'field': 'HEIGHT', 'accuracy': 1.0},
+    {'field': 'IBAN', 'accuracy': 0.9666666666666667},
+    {'field': 'IP', 'accuracy': 0.9},
+    {'field': 'IPV4', 'accuracy': 1.0},
+    {'field': 'IPV6', 'accuracy': 0.9666666666666667},
+    {'field': 'JOBAREA', 'accuracy': 0.9},
+    {'field': 'JOBTITLE', 'accuracy': 0.9333333333333333},
+    {'field': 'JOBTYPE', 'accuracy': 0.9333333333333333},
+    {'field': 'LASTNAME', 'accuracy': 0.8666666666666667},
+    {'field': 'LITECOINADDRESS', 'accuracy': 1.0},
+    {'field': 'MAC', 'accuracy': 1.0},
+    {'field': 'MASKEDNUMBER', 'accuracy': 1.0},
+    {'field': 'MIDDLENAME', 'accuracy': 0.9666666666666667},
+    {'field': 'NEARBYGPSCOORDINATE', 'accuracy': 1.0},
+    {'field': 'ORDINALDIRECTION', 'accuracy': 0.9333333333333333},
+    {'field': 'PASSWORD', 'accuracy': 1.0},
+    {'field': 'PHONEIMEI', 'accuracy': 0.9666666666666667},
+    {'field': 'PHONENUMBER', 'accuracy': 0.9666666666666667},
+    {'field': 'PIN', 'accuracy': 1.0},
+    {'field': 'PREFIX', 'accuracy': 0.9333333333333333},
+    {'field': 'SECONDARYADDRESS', 'accuracy': 1.0},
+    {'field': 'SEX', 'accuracy': 1.0},
+    {'field': 'SSN', 'accuracy': 0.9666666666666667},
+    {'field': 'STATE', 'accuracy': 1.0},
+    {'field': 'STREET', 'accuracy': 1.0},
+    {'field': 'TIME', 'accuracy': 1.0},
+    {'field': 'URL', 'accuracy': 0.9666666666666667},
+    {'field': 'USERAGENT', 'accuracy': 1.0},
+    {'field': 'USERNAME', 'accuracy': 0.9666666666666667},
+    {'field': 'VEHICLEVIN', 'accuracy': 0.9666666666666667},
+    {'field': 'VEHICLEVRM', 'accuracy': 1.0},
+    {'field': 'ZIPCODE', 'accuracy': 1.0}
+]
